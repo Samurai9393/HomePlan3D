@@ -7,9 +7,12 @@ so saving keeps working after a frontend update until Home Assistant restarts wi
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 import voluptuous as vol
+
+from .packs import MAX_PLAN_ITEMS, PLAN_ITEM_SCHEMA
 
 MAX_FLOORS = 20
 MAX_ROOMS = 200
@@ -349,6 +352,7 @@ FURNITURE_SCHEMA = vol.Schema(
         # a neon sign: its own text and the colour of its tubes
         vol.Optional("sign_text"): vol.Any(None, vol.All(str, vol.Length(max=80))),
         vol.Optional("sign_color"): vol.Any(None, vol.Match(r"^#[0-9a-fA-F]{6}$")),
+        vol.Optional("sign_entity"): vol.Any(None, vol.All(str, vol.Length(max=255))),
         vol.Optional("bin_lid"): vol.Any(None, vol.Match(r"^#[0-9a-fA-F]{6}$")),
         vol.Optional("bin_source"): vol.Any(None, vol.All(str, vol.Length(max=255))),
         vol.Optional("bin_match"): vol.Any(None, vol.All(str, vol.Length(max=120))),
@@ -897,6 +901,20 @@ SURROUNDINGS_SCHEMA = vol.Schema(
     }
 )
 
+
+def _plan_items(items: dict[str, Any]) -> dict[str, Any]:
+    """Check the items a plan carries itself; each is kept under its own id, without the format's empty defaults."""
+    out = {}
+    for key, raw in items.items():
+        item = PLAN_ITEM_SCHEMA(raw)
+        if item["id"] != key:
+            raise vol.Invalid("a plan item is kept under its own id")
+        # hundreds of parts: what a part does not do (no outline, no glow, no screen) need not be stored with each
+        item["parts"] = [{k: v for k, v in part.items() if v is not False} for part in item["parts"]]
+        out[key] = item
+    return out
+
+
 SETTINGS_SCHEMA = vol.Schema(
     {
         vol.Required("wall_exterior"): vol.All(vol.Coerce(float), vol.Range(min=0.02, max=1)),
@@ -1113,6 +1131,9 @@ SETTINGS_SCHEMA = vol.Schema(
         ),
         # what a module keeps for this room or the whole house (its settings), by the module's id
         vol.Optional("mods"): _MODULE_DATA,
+        # items the plan carries itself (made by a module), by id: furniture of the type "pack:plan:<id>" is drawn
+        # from them on every device, with or without the module
+        vol.Optional("items"): vol.Any(None, vol.All(dict, vol.Length(max=MAX_PLAN_ITEMS), _plan_items)),
     },
     extra=vol.ALLOW_EXTRA,
 )
@@ -1206,7 +1227,7 @@ def empty_building() -> dict:
 
 
 def image_ids(building: dict) -> set[str]:
-    """Return the ids of all images a building refers to: floor backgrounds and screen pictures."""
+    """Return the ids of all images a building refers to: floor backgrounds, screen pictures, frame photos."""
     ids = {floor["background"]["image_id"] for floor in building.get("floors", []) if floor.get("background")}
     for floor in building.get("floors", []):
         for item in floor.get("furniture", []):
@@ -1214,4 +1235,34 @@ def image_ids(building: dict) -> set[str]:
                 # a URL or a camera ("camera:<entity>") is no stored image
                 if not rule["image"].startswith(("http://", "https://", "camera:")):
                     ids.add(rule["image"])
+            # a digital picture frame's stored photos (ids among its sources, next to URLs): left out here they
+            # were cleared away as unused at the next start and the frame stayed grey (#1327)
+            for source in (item.get("frame_source") or "").split(","):
+                if source.strip().startswith("pic_"):
+                    ids.add(source.strip())
+            # ... and what a module keeps with the item: the picture frames module holds its photos there, not in
+            # frame_source, so 4.0.3 still cleared them away
+            ids |= _stored_pictures(item.get("mods"))
+        for area in floor.get("outdoor", []):
+            ids |= _stored_pictures(area.get("mods"))
+    ids |= _stored_pictures((building.get("settings") or {}).get("mods"))
     return ids
+
+
+_PICTURE_ID = re.compile(r"^pic_[A-Za-z0-9]{4,40}$")
+
+
+def _stored_pictures(value: Any, depth: int = 0) -> set[str]:
+    """Return the ids of stored pictures ("pic_…") anywhere in what a module keeps (also in a list as text)."""
+    if depth > 6:
+        return set()
+    if isinstance(value, str):
+        return {part.strip() for part in value.split(",") if _PICTURE_ID.match(part.strip())}
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        found: set[str] = set()
+        for entry in value:
+            found |= _stored_pictures(entry, depth + 1)
+        return found
+    return set()

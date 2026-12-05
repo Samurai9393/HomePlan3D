@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clearModules, loadedModules, MODULE_API, moduleFurnitureFields, moduleMenuSheets, moduleRoomFields, moduleRoomSheets, moduleSettings, modulesWithSettings, moduleVoice, moduleWaits, registerModule, syncModules, type ModuleHost } from "./modules.ts";
+import { clearModules, loadedModules, MODULE_API, moduleFurnitureFields, moduleLibraryEntries, moduleMenuSheets, modulePages, moduleRoomFields, moduleRoomSheets, moduleSettings, modulesWithSettings, moduleVoice, moduleWaits, registerModule, syncModules, type ModuleHost } from "./modules.ts";
 
 const host = {
   api: MODULE_API,
@@ -73,4 +73,48 @@ test("modules offer sheets in a room and in the ⭐ menu, fields in a room's for
   assert.deepEqual(moduleRoomFields(host, { id: "r", name: "Bathroom", points: [] } as never, {} as never), [{ kind: "text", text: "Bathroom" }]);
   assert.deepEqual(modulesWithSettings(), ["test.sheets"]);
   clearModules();
+});
+
+test("modules offer entries in the furniture library; a failing module offers none", () => {
+  clearModules();
+  let tapped = 0;
+  registerModule({ api: MODULE_API, id: "test.lib", libraryEntries: () => [{ label: "Made to measure", kind: "stairs", picture: "stairs", onTap: () => void tapped++ }] });
+  registerModule({ api: MODULE_API, id: "test.broken", libraryEntries: () => { throw new Error("no"); } });
+  const entries = moduleLibraryEntries({} as ModuleHost);
+  assert.deepEqual(entries.map((e) => [e.label, e.kind, e.picture]), [["Made to measure", "stairs", "stairs"]]);
+  entries[0].onTap();
+  assert.equal(tapped, 1);
+  clearModules();
+  assert.deepEqual(moduleLibraryEntries({} as ModuleHost), []);
+});
+
+test("a page may hold content the module draws itself: the host hands it an element and the module fills it", () => {
+  clearModules();
+  const mounted: (string | undefined)[] = [];
+  registerModule({
+    api: MODULE_API,
+    id: "test.custom",
+    pages: () => [{ id: "test.custom/main", title: "Custom", fields: [{ kind: "custom", key: "test.custom/view", mount: (el) => void mounted.push(el ? el.tagName : undefined) }] }],
+  });
+  const [p] = modulePages({} as ModuleHost);
+  const f = p.fields[0];
+  assert.equal(f.kind, "custom");
+  if (f.kind !== "custom") return;
+  assert.equal(f.key, "test.custom/view");
+  // what the editor does: an element while the field is shown, undefined when it goes
+  f.mount({ tagName: "DIV" } as HTMLElement);
+  f.mount(undefined);
+  assert.deepEqual(mounted, ["DIV", undefined]);
+  clearModules();
+});
+
+test("modules add pages of their own to the settings, with an item to show in 3D; a failing module adds none", () => {
+  clearModules();
+  const item = { id: "stair-1", name: { de: "Treppe" }, size: [1, 4, 3] as [number, number, number], parts: [] };
+  registerModule({ api: MODULE_API, id: "test.workshop", pages: () => [{ id: "test.workshop/main", title: "Werkstatt", fields: [{ kind: "input", label: "Name", value: "Treppe", set: () => {} }], preview: item }] });
+  registerModule({ api: MODULE_API, id: "test.broken", pages: () => { throw new Error("no"); } });
+  const pages = modulePages({} as ModuleHost);
+  assert.deepEqual(pages.map((p) => [p.id, p.title, p.fields[0].kind, p.preview?.id]), [["test.workshop/main", "Werkstatt", "input", "stair-1"]]);
+  clearModules();
+  assert.deepEqual(modulePages({} as ModuleHost), []);
 });
