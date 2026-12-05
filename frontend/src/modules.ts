@@ -3,6 +3,7 @@
 // the pack's content and an admin approves the exact code fingerprint before anything runs here.
 
 import type { Building, Floor, Furniture, OutdoorArea, PoolPipe, PoolPort, Room, Vec2 } from "./model.ts";
+import type { PackItem } from "./packs.ts";
 import type { PipePlanner } from "./pipe-planner.ts";
 import type { HomeAssistant } from "./types.ts";
 
@@ -196,9 +197,27 @@ export interface ModuleHost {
   cameras?(): PlanCamera[];
   /**
    * Asks the user to tap a spot in the 3D view (`hint` shows meanwhile): the point on the opened floor, or null when
-   * cancelled (a tap on the hint, or a minute without a tap).
+   * cancelled (a tap on the hint, or a minute without a tap). The editor answers at once with the place where it puts
+   * new furniture itself: the middle of the selected room, else of the plan in view, on the floor shown.
    */
   pickSpot?(hint: string): Promise<{ floorId: string; x: number; z: number } | null>;
+  /** Shows a piece of furniture to the user (one the module just added): the editor opens its floor and selects it. */
+  select?(furnitureId: string): void;
+  /** Opens one of the module's pages (see `NeonModule.pages`) in the editor's settings. */
+  openPage?(pageId: string): void;
+}
+
+/**
+ * A page of its own a module adds to the editor's settings, under Extensions (a workshop to build furniture in): its
+ * fields, and beside them an item in 3D that can be turned and looked at from every side while the fields change it.
+ */
+export interface ModulePage {
+  /** Unique among all modules (best the module's id and a name). */
+  id: string;
+  title: string;
+  fields: ModuleField[];
+  /** What stands in the 3D view beside the fields, on a floor of its own; none: no 3D view. */
+  preview?: PackItem | null;
 }
 
 /**
@@ -216,6 +235,20 @@ export interface ModuleSheet {
   chips?: { label: string; onTap(): void | Promise<void> }[];
   input?: { placeholder: string; button: string; mic?: boolean; onSubmit(text: string): void | Promise<void> };
   lines?: string[];
+}
+
+/**
+ * An entry a module offers in the editor's furniture library: a card in the section `kind` (a section of the
+ * library: "stairs", "lamp" …) with the picture of the furniture type `picture`; a tap runs `onTap` instead of
+ * placing a piece of furniture.
+ */
+export interface ModuleLibraryEntry {
+  label: string;
+  kind: string;
+  picture: string;
+  /** What the card says under the label (who offers it). */
+  note?: string;
+  onTap(): void;
 }
 
 export interface PlanCamera {
@@ -490,13 +523,23 @@ export type ModuleField =
   | { kind: "entity"; label: string; value: string | null; auto?: string | null; filter(id: string): boolean; set(v: string | null): void }
   | { kind: "select"; label: string; value: string; options: { id: string; label: string }[]; set(v: string): void }
   | { kind: "check"; label: string; value: boolean; set(v: boolean): void }
+  /** A line of text (a name), set when the field is left. */
+  | { kind: "input"; label: string; value: string; placeholder?: string; set(v: string): void }
   /** A plain number (a fixed flow rate stamped on a pump, #987); empty = none. */
   | { kind: "number"; label: string; value: number | null; step?: number; min?: number; max?: number; placeholder?: string; hint?: string; set(v: number | null): void }
   | { kind: "button"; label: string; primary?: boolean; title?: string; onTap(): void }
   /** A list of lines to edit, one per line (sentences, names). */
   | { kind: "lines"; label: string; value: string[]; placeholder?: string; set(v: string[]): void }
   /** Pictures the user uploads (stored by the host, ids in `value`); `add` is the button's label. */
-  | { kind: "images"; label: string; value: string[]; add: string; set(ids: string[]): void };
+  | { kind: "images"; label: string; value: string[]; add: string; set(ids: string[]): void }
+  /**
+   * Content the module draws itself (an editor of its own, e.g. a kitchen's wall elevation to tap units in): the host
+   * puts an empty element across the form and calls `mount` with it whenever the fields were made anew, and with
+   * undefined when the element goes. The module fills it with plain DOM (the host's form classes apply inside), answers
+   * its events and changes the plan through `updateBuilding` as usual. Hosts without this kind leave the field out.
+   * Since 4.0.8.
+   */
+  | { kind: "custom"; key: string; mount(el: HTMLElement | undefined): void };
 
 /** A pool's pipe as the module's flow logic sees it. */
 export interface PipeFlowDevice {
@@ -559,6 +602,10 @@ export interface NeonModule {
   roomSheets?(host: ModuleHost, place: { floorId: string; roomId: string }): ModuleSheet[];
   /** Sheets the ⭐ menu offers. */
   menuSheets?(host: ModuleHost): ModuleSheet[];
+  /** Entries the module offers in the editor's furniture library. */
+  libraryEntries?(host: ModuleHost): ModuleLibraryEntry[];
+  /** Pages of its own in the editor's settings, under Extensions. */
+  pages?(host: ModuleHost): ModulePage[];
   /** The module's knowledge about drawing pipes (the host's pipe tools show only with it). */
   pipes?: PipeRules;
   /** Pool Pro: the pools as the voice modules ask for them. */
@@ -714,6 +761,10 @@ export function moduleMenuSheets(host: ModuleHost): ModuleSheet[] {
   return collect((m) => m.menuSheets?.(host));
 }
 
+export function moduleLibraryEntries(host: ModuleHost): ModuleLibraryEntry[] {
+  return collect((m) => m.libraryEntries?.(host));
+}
+
 /** Every loaded module with settings, with its pack id (the 3D view's ⚙ menu lists them). */
 export function modulesWithSettings(): string[] {
   return [...loaded.values()].filter((m) => !!m.module.settings).map((m) => m.id);
@@ -744,6 +795,11 @@ export function modulePipeRules(): PipeRules | null {
 /** Whether any module is loaded (the view then asks it on every change). */
 export function anyModule(): boolean {
   return loaded.size > 0;
+}
+
+/** The pages every module adds to the settings. */
+export function modulePages(host: ModuleHost): ModulePage[] {
+  return collect((m) => m.pages?.(host));
 }
 
 function collect<T>(pick: (m: NeonModule) => T[] | undefined | null): T[] {

@@ -1449,6 +1449,31 @@ Security: module code is never executed before administrator approval, and the w
 
 > **The house answers** is included. Open **⚙ Settings → 🎙 Voice control**: under "What NeonPlan understands" every question is listed. Try "What is open?", "Good morning", "Good night", "What is the weather like?" – at the microphone or in the Assist dialog. Speaking needs text-to-speech in the Assist pipeline (Settings → Voice assistants → Text-to-speech).
 
+### 7.6 Furniture workshop
+
+In the **furniture workshop** you assemble furniture yourself instead of taking a finished one from the furniture list. There are two kits, both modules (7.5): the **stair kit** and the **kitchen kit**. Both are included and enabled; the kitchen kit is still a beta.
+
+**How to build a stair:**
+
+1. **Open the workshop:** **⚙ Settings → Extensions → Furniture workshop: Stairs**, or in the furniture list under **My furniture → Build a new stair**.
+2. **Create:** under **Template for new stairs** choose a shape - straight, L or U, with a landing or winders, S-shape, space-saving or **spiral** - and **Create new stair**.
+3. **Adjust:** the stair stands in 3D on the left, to turn and zoom; it stays while you change the right side. Steps, width and going (for several flights also per flight), turns, open or closed build, underside, stringers, railing left and right (wood, bars, glass, parapet), handrail on the wall and colours are adjustable. A spiral stair has diameter, turning angle, direction and column instead; its railing stands outside. Every change is saved at once. If something does not fit (too steep, too little headroom, too narrow), one sentence says why - the stair then stays as it last fitted.
+4. **Put it in the plan:** **Put in the plan**, or tap the stair's card under **My furniture** in the furniture list. It comes to the middle of the chosen room on the open floor; its height follows the storey, and the opening in the floor above appears by itself.
+
+**Placing it several times and changing it:** a stair from the workshop can be placed more than once. A change in the workshop applies to every copy in the plan; each adjusts its height to its storey. For a variation: **Save as a copy**. In the plan such a stair shows **Open in the workshop**; moving and turning work like with any furniture. A stair placed before the workshop has the button **Take into the furniture workshop**. **Delete from the workshop** leaves placed stairs in the plan.
+
+**Good to know:** workshop stairs belong to their plan. Small spiral stairs are steep by nature; below about 1.6 m diameter the hint about a tight going often appears. Stairs from the workshop stay visible on every device, also where the module is not installed.
+
+**Building a kitchen (beta):**
+
+1. **Open the workshop:** **Settings -> Extensions -> Furniture workshop: Kitchen**. Pick a template - a line, an L or a U kitchen, with or without an island - and **Create a new kitchen**. The kit turns it into a **proposal** with sink, hob, dishwasher, tall and wall units.
+2. **Unit by unit:** under **Units** each run of the kitchen is shown from the front, like the editor's wall view (tabs main run, leg, island), with the widths in cm. Tap a unit to change its type, width, front, front colour and handle, to move, duplicate or delete it, or to insert a new one to its left or right. About 30 unit types in the usual widths from 15 to 120 cm: base units, pull-outs, drawers, corner units, sink and hob units, oven under the hob, dishwasher, washing machine, shelf, filler; tall units for fridge, oven and pantry; wall units with a door, a flap or glass and three kinds of hood. Free space can be filled or closed with a filler. If something does not fit, it says how many centimetres are missing - the kitchen stays as it was.
+3. **Look:** fronts (flat or framed), handles and the colours of fronts, carcass, worktop, plinth and handles apply to the whole kitchen; every unit can have its own. At the top left of the preview you switch the look, for example to **Homely**, to see the colours - in Neon, NeonPlan draws furniture in the look's own colours.
+4. **Into the plan:** pick the room and **Place in the plan**. The kitchen goes against a fitting wall, in front of no door; in front of windows the proposal leaves out the wall units, and the sink likes to stand below one.
+5. **Hob:** link the cooker under **Device**, and its zones glow while it cooks.
+
+**Good to know:** as with the stairs, a change in the workshop applies to every copy in the plan. Notes tell you when something is impractical (hob in a corner, a wall unit over the hob, the dishwasher far from the sink, a narrow walkway at the island). A kitchen has at most 400 parts; very large kitchens are simplified first.
+
 ## 8. The dashboard card
 
 ![The card in a dashboard](images/card-og-dim.jpg)
@@ -1521,6 +1546,7 @@ accent: "#ff8a00"       # an accent colour of your own (neon lines, buttons, pin
 markers: important      # none | room | important | all
 marker_size: normal     # small | normal | large
 marker_names: false     # true: devices with an own name show it under their marker
+view_only: false        # since 4.0.3, true: only look - the card shows everything but switches nothing (against accidental taps on a wall tablet); the room panel shows its controls locked
 central: true           # the star with the central menu (all lights, blinds, favourites)
 buttons:                # own buttons for this card only (replace the ones from the editor)
   - label: Blinds

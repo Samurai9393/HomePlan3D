@@ -287,6 +287,28 @@ def test_feature_packs_need_no_items_but_a_pack_needs_something() -> None:
     assert err.value.detail == "some_future_addon"
 
 
+def test_poly_parts_are_accepted_with_their_outline() -> None:
+    """A poly (4.0.7): 3 to 24 points inside its box, pushed along an axis; a point outside or too few are refused."""
+    shaped = copy.deepcopy(PAYLOAD)
+    box = {"x": 0, "z": 0.2, "w": 1, "d": 0.6, "y": 0, "h": 0.5, "color": "wood"}
+    shaped["items"][0]["parts"] = [
+        {"shape": "poly", **box, "pts": [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5]], "edges": True},
+        {"shape": "poly", "axis": "z", **box, "pts": [[-0.5, -0.5], [0.5, 0], [0.5, 0.5], [-0.5, 0]]},
+    ]
+    payload = packs.validate_payload(shaped)
+    assert payload["items"][0]["parts"][0]["pts"] == [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5]]
+    assert payload["items"][0]["parts"][1]["axis"] == "z"
+    for pts in (
+        [[-0.5, -0.5], [0.6, -0.5], [-0.5, 0.5]],
+        [[-0.5, -0.5], [0.5, -0.5]],
+        [[0, 0, 0], [0.1, 0, 0], [0, 0.1, 0]],
+    ):
+        bad = copy.deepcopy(shaped)
+        bad["items"][0]["parts"][0]["pts"] = pts
+        with pytest.raises(packs.PackError):
+            packs.validate_payload(bad)
+
+
 def test_a_newer_part_shape_asks_for_an_update() -> None:
     """An unknown value of a newer pack asks for an update; other faults stay errors."""
     item = copy.deepcopy(PAYLOAD["items"][0])
