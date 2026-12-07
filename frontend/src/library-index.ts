@@ -10,6 +10,8 @@ import { isElectric, packItemName, packName, packType, type FurniturePack, type 
 
 /** What an item is; the library's sections, in this order. */
 export const KINDS = [
+  // furniture the user built (a module's workshop) comes first
+  "mine",
   "sofa",
   "seating",
   "table",
@@ -68,6 +70,9 @@ export interface LibraryEntry {
   /** Variants of one thing share a family within their pack; the variant names the chip. */
   family: string | null;
   variant: string | null;
+  /** An entry a module offers: a tap runs this instead of placing `type`; `pic` is the type its picture shows. */
+  run?: () => void;
+  pic?: string;
 }
 
 /** One card of the library: an item, or a family with its variants (the first is the card's picture). */
@@ -187,6 +192,8 @@ const PACK_ROOMS: Record<string, Room[]> = {
   utility: ["utility"],
   cinema: ["living", "hobby"],
   fitness: ["hobby"],
+  hobby: ["hobby", "living", "office"],
+  workshop: ["garage", "utility"],
   stairs: ["hall"],
   vehicles: ["garage"],
   pets: [],
@@ -341,6 +348,7 @@ const OUTDOOR_ROOMS = new Set<Room>(["garden"]);
 
 /** Everyday words that find a kind: "lamp" finds the lights, "cabinet" the cabinets. */
 const KIND_WORDS: Record<Kind, string> = {
+  mine: "my own workshop",
   sofa: "sofa couch",
   seating: "chair stool bench seat",
   table: "table",

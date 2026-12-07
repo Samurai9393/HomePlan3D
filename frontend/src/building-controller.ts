@@ -5,14 +5,26 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { fetchBuilding, isStalePlan, listPacks, listPlans, MAIN_PLAN, saveBuilding, subscribeBuilding, subscribePlans, type PlanEntry } from "./api.ts";
 import { initDiagnostics } from "./diagnostics.ts";
 import { normalizeBuilding, type Building } from "./model.ts";
-import { setPacks, type FurniturePack } from "./packs.ts";
+import { setPacks, setPlanItems, type FurniturePack } from "./packs.ts";
 import type { HomeAssistant } from "./types.ts";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
 
 const SAVE_DELAY = 700;
+/** Controllers made so far (a panel and cards on one page each have their own plan). */
+let controllers = 0;
 /** Edits that could not be saved are kept here, so a reload does not lose them. */
 const DRAFT_KEY = "homeplan3d.unsaved";
+
+/**
+ * The plans and packs this page loaded last, per plan: a card put up anew (a wall tablet's dashboard rebuilt after the
+ * screen woke) shows the house at once and only checks it is still current, instead of "Loading" while it asks again
+ * (#1386). Each controller takes its own copy, so an edit here never touches another's plan.
+ */
+const kept = new Map<string, { building: Building; revision: number; version: string | null }>();
+/** Which plan a card's `plan` led to last (a name, "site" or an id -> the plan's id). */
+const keptChoice = new Map<string, string>();
+let keptPacks: FurniturePack[] | null = null;
 
 /** Version of this frontend, set by the build (see build.mjs). */
 declare const __FP3D_VERSION__: string;
@@ -60,7 +72,16 @@ export function choosePlan(wanted: string | null | undefined, plans: readonly { 
 }
 
 export class BuildingController implements ReactiveController {
-  building: Building | null = null;
+  /** The plan shown; the items it carries itself are known to this bundle as soon as it is set. */
+  get building(): Building | null {
+    return this.shown;
+  }
+  set building(b: Building | null) {
+    this.shown = b;
+    setPlanItems(this.source, b?.settings?.items);
+  }
+  private shown: Building | null = null;
+  private readonly source = `plan${++controllers}`;
   error: string | null = null;
   saveState: SaveState = "idle";
   /** Why the last save failed (message from the backend). */
@@ -256,10 +277,13 @@ export class BuildingController implements ReactiveController {
 
   private async start(): Promise<void> {
     if (!this.hass) return;
+    this.takeKept();
     // the opt-in local diagnostics: one local call per page to learn whether collection is on (see diagnostics.ts)
     initDiagnostics(this.hass);
     await Promise.all([this.reloadPacks(), this.reloadPlans()]);
-    this.planId = choosePlan(this.wanted ?? this.planId, this.plans);
+    const asked = this.wanted ?? this.planId;
+    this.planId = choosePlan(asked, this.plans);
+    keptChoice.set(asked, this.planId);
     await this.reload();
     await this.follow();
     if (!this.unsubscribePlans && this.connected) {
@@ -273,6 +297,28 @@ export class BuildingController implements ReactiveController {
         // older backend: one plan
       }
     }
+  }
+
+  /**
+   * A controller without a plan yet takes the one this page loaded last for the same request (see `kept`): the house
+   * shows at once, the load that follows keeps it when the revision is the same.
+   */
+  private takeKept(): void {
+    if (this.building) return;
+    const asked = this.wanted ?? this.planId;
+    const plan = keptChoice.get(asked) ?? asked;
+    const had = kept.get(plan);
+    if (!had) return;
+    if (keptPacks && !this.packsLoaded) {
+      this.packs = keptPacks;
+      setPacks(this.packs);
+      this.packsLoaded = true;
+    }
+    this.planId = plan;
+    this.building = structuredClone(had.building);
+    this.revision = had.revision;
+    this.backendVersion = had.version;
+    this.host.requestUpdate();
   }
 
   /** Follow the plan shown: a save elsewhere loads it again. */
@@ -321,6 +367,7 @@ export class BuildingController implements ReactiveController {
     try {
       this.packs = await listPacks(this.hass);
       this.packTries = 0;
+      keptPacks = this.packs;
     } catch (err) {
       // a backend without packs (before a restart) has none; any other failure – the list is large, the connection
       // was busy or just coming back – must not empty the library: what was loaded stays, and it is asked again
@@ -344,8 +391,11 @@ export class BuildingController implements ReactiveController {
       const res = await fetchBuilding(this.hass, plan);
       // switched while loading: the newer load wins
       if (plan !== this.planId) return;
-      this.building = normalizeBuilding(res.building);
+      // the plan as it already stands here: the object stays, so nothing is built again – a wall tablet woken by its
+      // motion sensor asked every time and showed the house being put up anew for seconds (#1386)
+      if (!this.building || res.revision !== this.revision) this.building = normalizeBuilding(res.building);
       this.backendVersion = res.version ?? null;
+      kept.set(plan, { building: this.building, revision: res.revision, version: this.backendVersion });
       if (this.draft === null && !this.pending) this.draft = readDraft(plan);
       this.revision = res.revision;
       this.error = null;

@@ -8,6 +8,98 @@ historical archive under `docs/release-*.md`. Ideas and bugs are tracked in this
 > Pool Pro and the room bar. Local JSON packs are unsigned and everything runs locally.
 > Older entries below describe the original project history.
 
+## 4.0.9
+
+The furniture workshop gets its second kit: a kitchen kit, planned unit by unit like in a kitchen planner, as a beta. Plus a round of fixes.
+
+### New
+- **Furniture workshop: Kitchen kit (beta):** a line, L or U kitchen with or without an island starts as a proposal with sink, hob, dishwasher, tall and wall units. Each run is then shown from the front like the wall view: tap a unit to change type, width, front, colour and handle, move, duplicate, delete or insert units — about 30 unit types in the usual widths. Wall units stay out of the way of windows, the hob keeps its distance from corners, and a linked cooker makes the hob glow.
+- For modules: a page field a module draws itself, a look select in the page's 3D preview, and cooking zones marked to glow at any height.
+
+### Fixed
+- **Reolink and other cameras could not be picked for a camera model:** since 4.0.6 a misplaced bracket filtered every camera entity out of the model's *Device* field, so the live director offered none (#1395, reported by Mcoolen101 and skywalker0403; #1325, reported by Majomat0807).
+- **A smart display glowed while its media player was idle:** a screen now lights while it plays, pauses, buffers or reports on; idle stays dark — except on players that say they are a TV, whose home screen reports idle (#1417, reported by chrisboyle).
+- **"Loading" after a wall tablet's screen woke:** when Home Assistant rebuilds the dashboard, a new card now shows the house the page already had at once and only checks it is current — most noticeable with card templates (#1386, reported by skywalker0403 and LortusX).
+- **The phone's blinds page missed blinds linked to a window by hand** (#1361, reported by Vicente-Ch).
+- **Fairy lights along a dormer inside the main roof:** a dormer's edges that run on inside the main roof stay dark now (#1315, reported by Atomiiik).
+- **Fairy lights went round a rectangle** on a flat roof shaped from the floor's outline; they now follow its real outline (#1390, reported by BudBundi).
+- **A slider in a device's menu over the 3D view turned the house** (#1405).
+
+## 4.0.7
+
+The furniture workshop: a page of its own to build furniture with a 3D view beside its form — the first kit is the stair kit.
+
+### New
+- **Furniture workshop:** the module "Furniture workshop: Stair kit" builds stairs to measure — straight, L and U shapes, winders, landings, space-saving and spiral stairs — on a page of its own under *Settings → Extensions*, with the stair in 3D beside the form that stays while you change it. Finished stairs appear in the furniture library under the new section *My furniture*, ready to place, also more than once; a change in the workshop applies to every copy in the plan.
+- For modules: a settings page of their own with a 3D preview and text fields, entries under *My furniture*, and a new kind of part — a polygon pushed along an axis (a plate of any outline, or a side view pushed across), drawn as one closed piece instead of layers of boxes.
+
+### Fixed
+- **Fairy lights hung in the air over the house** when the view came close: the roof fades out then, but its fairy lights and its snow stayed, floating in the roof's shape. They now fade with the roof (#1315, reported by Atomiiik).
+
+## 4.0.6
+
+A fix round with one new touch: a neon sign can show a value, a flat roof drawn on the floor's outline closes cleanly, fairy lights stay out from under other roofs, and a wall tablet waking up no longer builds the house again.
+
+### New
+- **A neon sign can show a value:** pick an entity under *Show the value of* and its value stands behind the sign's text — or where the text says `{}`, for example "Diesel {}" for a fuel price or the temperature outside. A sign without one stays as it was.
+- Plans can carry furniture of their own, made by modules; their openings into the floor above follow their real shape, and their size stays as the module made it (no size fields or handles for them). A module can offer entries in the furniture library, and a pack's plan symbol can draw a line strong like the arrow of the built-in stairs.
+
+### Changed
+- **A walk through the house starts looking across its room,** not out of it through a terrace door.
+
+### Fixed
+- **A wall stood up through a free-shaped flat roof:** a flat roof that took the floor's outline ends exactly on the outer wall faces, and a wall on that edge counted as beside the roof, so it rose through it with a slanting top. The roof now covers its own edge (#1389, reported by rolandarends; the same cause as the slanting wall under a higher parapet roof in #1355, reported by murilokasper).
+- **A balcony had a railing on all four sides** when the house behind it was two rooms, or a room and a covered patio: the railing was left out only where the middle of the back edge met a room. Now the whole edge counts — along rooms, inside them, or along a terrace or pergola — and a balcony standing on a terrace keeps its railing (#1393, reported by heger01).
+- **A camera model from the library could not be linked to a camera,** so the live director offered no camera at the door: its *Device* field listed no cameras. A camera or doorbell model now takes a Home Assistant camera there and becomes that camera's look — placed, with field of view and live director, as if the camera had been placed first. The live director also says that only placed cameras are listed (#1395, reported by Mcoolen101 and skywalker0403; #1325, reported by Majomat0807).
+- **Fairy lights on the roof hung where one roof runs under another** — along a dormer's edges inside the main roof, on the eave of a wing under the roof it meets. No bulb hangs any more where another roof is above the spot (#1315, reported by Atomiiik).
+- **"Take the floor's outline" did nothing for a flat roof** when a room has sides left open, such as a carport beside a garage: the walls did not close, so there was no outline. Open sides now count like walls for it (#1390, reported by BudBundi).
+- **A wall tablet showed "Loading" after its screen timeout** and put the house up anew for seconds each time the page came back. A plan that has not changed meanwhile is now kept as it is; one saved elsewhere is still taken (#1386, reported by skywalker0403).
+
+## 4.0.5
+
+A fix round: locating hears a Bluetooth stick plugged into the Home Assistant machine, dormers meet the roof in clean valleys, snow lies the same on every device, the editor stays quick with large lawns, and the library offers the bundle only for packs that are in it.
+
+### Fixed
+- **Locating reported "not heard" with a local Bluetooth adapter:** a USB stick or the built-in Bluetooth of the machine Home Assistant runs on keeps no timestamp per address, so everything it heard was skipped — only proxies and Shelly devices were read. The time now comes from Home Assistant's last record of the address when that record is the adapter's own (#1365, found with its cause by niaws).
+- **Snow lay on one device and not on another:** when it last snowed was remembered by each device for itself, so a tablet that showed the plan during the snowfall kept its snow for days while the phone had none, and the memory went on under another weather entity. It now comes from Home Assistant's history of the weather entity — the same on every device (#1322, reported by PetrMa; #1380, reported by skywalker0403).
+- **"Room on its own" kept the roof over the room** when the room is on the top floor or the house has one storey (phone view and cards showing a single room); a view of some rooms only now shows no roof.
+- **A room door turned into a front door in a view of a single room:** with the neighbour room hidden its wall counted as an outer wall. A door between two rooms stays a room door (#1379, reported by rolandarends).
+- **Every picture in the furniture library stood on its head** on some browsers and graphics drivers, which hand a WebGL picture over with its rows from the bottom. The pictures are checked once and turned the right way up (#1370, reported by Orama1337).
+- **A dormer's roof ran on inside the main roof,** and the slope under it was cut in a saw-tooth: a dormer or a lower cross gable now meets the slope like two wings — each keeps only what shows above the other, with a valley line where they meet, and nothing of the dormer hangs under the slope into the room. A lower roof drawn under a higher one (a garage's hip under the house's gable) no longer keeps its eave strip under that roof (#1315, reported by Atomiiik and johnlaur).
+- **Moving anything in the editor took seconds with large lawns** ("3D beside" open): the light of the lamps was worked out on a grid over the whole lawns, hundreds of thousands of cells nothing ever lights, at every change. The ground outside now takes light only near the house and near what stands on it, and a lamp is weighed only where its light arrives (#1330, reported by Smartzhang-github).
+- **Energy Pro showed "0 kWh today, peak 8 W"** for a plant whose sensors report in kW: today's statistics are now read in watts whatever the sensors' unit (#1376, reported by 1970lexi).
+- **An awning left on "Automatic" did not move in 3D:** the editor named the cover it found and a tap worked it, but the awning stood still. It follows that cover now.
+- **Locating, step 3:** with many devices the row "I am carrying" ran off to the side; it wraps now.
+- **"Error creating WebGL context"** now says what it is and what helps: the browser is providing no 3D graphics, the plan is fine (#1377).
+
+## 4.0.4
+
+A fix round: picture frames keep their photos for good, floors move up and down the house, a lawn in a garden drawn as a room stays green, and the live director finds its way back.
+
+### Fixed
+- **A lawn turned to paving from a distance** when the garden was also drawn as a room: the room's floor is drawn with a depth bias of its own, and in the house and floor view that bias put it over a lawn, a path or a terrace lying only millimetres above it — close up the lawn was green again. Flat outdoor areas lying on a room's floor are now drawn in the floors' own layer and stay on top at any distance (#1336, reported by chrisns).
+- **"Move up" and "Move down" did nothing to a floor:** they swapped the floors in the list only, while the house stands by the floors' heights above the ground — nothing moved in 3D or in the floor bar. A floor now swaps places in height with its neighbour, and a floor left hanging in the air after the one below was deleted comes down onto the next one. A new floor linked to a Home Assistant floor whose level is above all others goes on top of the house, whatever the storeys below measure (#1352, reported by phans1314).
+- **A digital picture frame still lost its photos at a restart:** 4.0.3 kept the photos of the built-in field, but the picture frames module holds its photos with the item in its own place, and those were still cleared away as unused. Pictures a module keeps with an item, an outdoor area or the house now count as used; photos already lost have to be uploaded once more (#1327, reported by digiart2307).
+- **The live director stayed in a camera's seat instead of going back** (Camera Cockpit): when the next event came while the view was still flying back from a camera — a motion sensor that fires again — it remembered the camera's own seat as the place to return to, and the view ended there without the picture. The place to go back to is now kept until the view has arrived, and a look through a camera opened by hand returns to where it came from (#1348, reported by Kelthizar).
+
+## 4.0.3
+
+A fix round with one new switch: a garden around the house no longer takes the house's devices, picture frames keep their photos over a restart, dormers and snow stay out of the rooms, and a card can be set to only look.
+
+### New
+- **View only, for wall tablets:** a card with `view_only: true` (card editor: *View only*) shows everything but switches nothing — a touch cannot turn a lamp on or off by accident, the room panel shows its controls locked. Off by default; Home Assistant's own details dialog is not part of the card and stays as it is.
+- **A flight through the house says what it is looking at:** when a module flies from one open window or lamp to the next, each stop's words now stand in the picture with its number ("2 / 5") — in a large house the flight alone does not tell which window it is. The view also stands farther back and higher, so the room around a window shows which one it is, and in a shallow room it no longer looks at the back of the opposite wall.
+
+### Fixed
+- **Stairs from the stairs pack came 3.8 m tall** whatever the storey. Placed anew, they now reach exactly to the next floor, like the built-in stairs; stairs already in the plan keep the height they have (#1229, reported by skywalker0403).
+- **A card's start view for a screen held upright did nothing in a plan with one floor:** turning the tablet (or changing `start_view`) moved the camera only in the house view, and a plan with a single floor always shows that floor. It now applies there too, as long as no room is open (#1321, reported by bpaludo).
+- **A garden drawn around the whole house took the house's devices for its own:** its room panel listed lamps, thermostats and sensors of the rooms inside it, and its "everything off" would have switched them. A device now belongs to the innermost room or area it stands in; a room drawn inside another keeps its devices to itself in the same way (#1332).
+- **A digital picture frame lost its uploaded photos at the next restart of Home Assistant:** the frame stayed grey. Stored photos of a frame were not counted as used and were cleared away at start. They stay now; photos already lost have to be uploaded once more (#1327).
+- **An interior wall jumped by half its thickness at a junction** when it ran on in line with an outer wall: only its first stretch stood flush with the outer wall, the next one in the middle again — a corner that is not there, plain to see where the rooms beside it are open to each other. The whole run now stands on the same side (#1326).
+- **A dormer's side walls hung over the bed as slanting triangles** in the floor and room view, where the slope around them is gone. They now show there only where they stand on the floor like walls (a bay); a dormer high up on the slope keeps its window, and its cheeks come back with the roof (#1315).
+- **Snow on the roof showed inside the rooms under a dormer** as slanting white planes: it lay on the whole slope, also under the dormer, and on the part of the dormer's roof that runs on inside the main roof. No snow lies any more where another roof face is above the spot (#1324).
+- **A heating valve was taken for a window sensor:** a window without a sensor of its own takes a contact of its room's area by itself, and a valve or actuator that reports "opening" was one of them — the window stood open in 3D whenever the room heated, and the window watch warned of heating with a window open in a house without a single window sensor. Valves and actuators are left out of that; chosen by hand they still work (#1339).
+
 ## 4.0.2
 
 Another fix round: dormers no longer stand in the room below, a garage roof stops at the house wall, the surroundings from the map lie on solid ground, and a card can have its own start view for a screen held upright.

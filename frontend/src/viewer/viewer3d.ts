@@ -31,7 +31,7 @@ export { FloorMap, WalkCamera, type WalkState } from "./walk.ts";
 export const funLib = { Group, Mesh, MeshBasicMaterial, CanvasTexture, Color, PlaneGeometry, BufferGeometry: Geometry, Float32BufferAttribute, DoubleSide };
 
 export type { PipeTube };
-import { groundUnder, isCooktopZone, mountBase, packItem, packMotion, packSpinAxis, setPacks, type FurniturePack } from "../packs.ts";
+import { groundUnder, isCooktopZone, mountBase, packItem, packMotion, packSpinAxis, setPacks, setPlanItems, type FurniturePack } from "../packs.ts";
 import { withVehicles } from "../parking.ts";
 import { buildRoof, type RoofGeometry, type RoofWindowState } from "./roof.ts";
 import { SunFx } from "./sun-fx.ts";
@@ -229,6 +229,9 @@ export interface FlowPiece {
   /** Shown only while a floor is opened (hidden in the house view). */
   floor?: boolean;
 }
+
+/** A dormer's cheeks stay in the floor view when they start no higher than this above the floor (m). */
+const CHEEK_FOOT = 0.6;
 
 /** A see-through surface over an area of a floor (floor coordinates): a module's tint on a room, soil under a lawn. */
 export interface PatchPiece {
@@ -543,6 +546,8 @@ export function isLowEnd(): boolean {
 
 /** This browser turned the view too slowly once on "Auto" (#952); also kept here when storage is blocked. */
 let slowHere = false;
+/** Viewers made so far: each tells the items of its own plan apart (see setPlanItems). */
+let viewers = 0;
 function measuredSlow(): boolean {
   if (slowHere) return true;
   try {
@@ -661,7 +666,7 @@ export class FloorplanViewer {
   private roof: {
     group: Group;
     /** low: the lowest point of the part's roof body above its base (the eaves). */
-    parts: { group: Group; floorId: string; rideId: string; base: number; low: number; lift: boolean; win: Group | null; cheeks: Mesh | null; attic: boolean }[];
+    parts: { group: Group; floorId: string; rideId: string; base: number; low: number; lift: boolean; win: Group | null; cheeks: Mesh | null; cheekFoot: number; attic: boolean }[];
     /** Roof windows over rooms of a lower floor: they follow that floor (#482). */
     below: { floorId: string; win: Group }[];
     solid: MeshBasicMaterial;
@@ -965,10 +970,14 @@ export class FloorplanViewer {
     }
   }
 
+  private readonly planSource = `v${++viewers}`;
+
   setBuilding(building: Building): void {
     const first = this.building === null;
     this.lastWake = performance.now();
     this.building = building;
+    // this bundle's own copy of the items the plan carries itself
+    setPlanItems(this.planSource, building.settings.items);
     this.controls.rightClickBack = !!building.settings.right_click_back;
     this.placeRealSky();
     // this bundle's own copy of the ground (outdoor areas, earth around cellars)
@@ -2636,6 +2645,7 @@ export class FloorplanViewer {
   }
 
   dispose(): void {
+    setPlanItems(this.planSource, null);
     this.sky.dispose();
     this.projections.dispose();
     this.disposed = true;
@@ -3526,11 +3536,13 @@ export class FloorplanViewer {
       }
       // winter: snow on the faces of this part
       if (this.roofSnow > 0) {
+        const sectionCount = new Set([...faces.values()].map((face) => face.section)).size;
         const mine = [...faces.values()].filter((face) => (face.section ? geo.sections?.includes(face.section) : geo === geos[0]));
-        const snow = roofSnowGeometry(mine, geo.floor.elevation + geo.base);
+        // (each face against all the roof's faces: nothing under a dormer, nothing inside the main roof)
+        const snow = roofSnowGeometry(mine, geo.floor.elevation + geo.base, sectionCount > 1 ? [...faces.values()] : []);
         if (snow) {
           this.snowMat ??= new MeshBasicMaterial({ color: 0xf1f5ff, transparent: true, side: DoubleSide, forceSinglePass: true, depthWrite: false });
-          this.snowMat.opacity = 0.85 * this.roofSnow;
+          this.snowMat.opacity = 0.85 * this.roofSnow * this.roofShown();
           const mesh = new Mesh(snow, this.snowMat);
           // under the living solar overlay (render order 9): the modules and their figures stay readable in the snow (#1031)
           mesh.renderOrder = 8;
@@ -3540,7 +3552,9 @@ export class FloorplanViewer {
       // winter: the fairy lights along the eaves of this part, riding with it
       if (this.roofLights !== "off") {
         const mine = [...faces.values()].filter((face) => (face.section ? geo.sections?.includes(face.section) : geo === geos[0]));
-        const bulbs = roofLightPoints(mine, geo.floor.elevation + geo.base, this.roofLights === "color", this.roofOutline);
+        // (against all the roof's faces: a dormer and the roof it sits on are one part, and the dormer's edges inside
+        // that roof stayed lit – each face is only left out for its own section's edges, #1315)
+        const bulbs = roofLightPoints(mine, geo.floor.elevation + geo.base, this.roofLights === "color", this.roofOutline, [...faces.values()]);
         if (bulbs) {
           const g = new BufferGeometry();
           g.setAttribute("position", new Float32BufferAttribute(bulbs.positions, 3));
@@ -3548,6 +3562,7 @@ export class FloorplanViewer {
           this.lightsMat ??= new PointsMaterial({ size: 0.24, vertexColors: true, sizeAttenuation: true, map: dotTexture(), alphaTest: 0.35, transparent: true });
           // a soft glow round each bulb, added over what lies behind
           this.lightsHalo ??= new PointsMaterial({ size: 0.8, vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false, blending: AdditiveBlending, sizeAttenuation: true, map: dotTexture() });
+          this.fadeRoofLights();
           const pts = new Points(g, this.lightsMat);
           const halo = new Points(g, this.lightsHalo);
           pts.renderOrder = 10;
@@ -3570,9 +3585,13 @@ export class FloorplanViewer {
       }
       // a dormer's cheeks: their own mesh, so the house view can lift them with the roof and the floor view keep them
       let cheeks: Mesh | null = null;
+      let cheekFoot = 0;
       if (geo.cheeks?.count) {
         cheeks = new Mesh(geo.cheeks.geometry(), winSolid);
         wins.add(cheeks);
+        // how far above the floor they start: a bay's walls stand on it, a dormer's hang high up on the slope
+        cheeks.geometry.computeBoundingBox();
+        cheekFoot = geo.base + (cheeks.geometry.boundingBox?.min.y ?? 0);
       }
       for (const [floorId, w] of geo.winBelow ?? []) {
         if (!w.solid.count && !w.glass.count) continue;
@@ -3589,7 +3608,7 @@ export class FloorplanViewer {
         const y = c.geometry.boundingBox?.min.y;
         if (y !== undefined && Number.isFinite(y)) low = Math.min(low, y);
       }
-      return { group: part, floorId: geo.floor.id, rideId: roofRider(this.building!, geo.floor, geo.sections ?? []), base: geo.base, low: Number.isFinite(low) ? low : 0, lift: geo.lift !== false, win, cheeks, attic: !!geo.attic };
+      return { group: part, floorId: geo.floor.id, rideId: roofRider(this.building!, geo.floor, geo.sections ?? []), base: geo.base, low: Number.isFinite(low) ? low : 0, lift: geo.lift !== false, win, cheeks, cheekFoot, attic: !!geo.attic };
     });
     group.renderOrder = 8;
     this.scene.add(group);
@@ -3640,8 +3659,10 @@ export class FloorplanViewer {
       // the room below while the roof was lifted, #1167); in the floor view they stay as the room's walls
       if (part.cheeks) {
         part.cheeks.position.y = house ? part.group.position.y : fv.floor.elevation + ride.y + part.base + gap;
-        // (only an attic's: over a floor with its own ceiling they stood in its rooms or floated over it, #1167)
-        part.cheeks.visible = fv.group.visible && fv.o > 0.5 && this.wallMode !== "cut" && (house ? this.roofO > ROOF_OPACITY * 0.6 : part.attic);
+        // (only an attic's: over a floor with its own ceiling they stood in its rooms or floated over it, #1167 –
+        // and only where they stand on the floor like walls: a dormer high up on the slope left its cheeks hanging
+        // over the bed as slanting triangles once the slope around them was gone, #1315)
+        part.cheeks.visible = fv.group.visible && fv.o > 0.5 && this.wallMode !== "cut" && (house ? this.roofO > ROOF_OPACITY * 0.6 : part.attic && part.cheekFoot <= CHEEK_FOOT);
       }
     }
     // windows in a slope over a lower floor: with that floor, wherever it glides
@@ -3657,7 +3678,29 @@ export class FloorplanViewer {
     roof.glass.opacity = this.roofO * 0.28;
     roof.roofWinGlass.opacity = this.roofO * 0.35;
     roof.live.opacity = this.roofO;
+    // the snow and the fairy lights on it go with the roof: close to the house the roof fades, and they stayed
+    // hanging in the air in its shape (#1315)
+    if (this.snowMat) this.snowMat.opacity = 0.85 * this.roofSnow * this.roofShown();
+    this.fadeRoofLights();
     return this.roofO !== before && this.roofO !== target;
+  }
+
+  /** How much of the roof shows (0 faded … 1 fully there). */
+  private roofShown(): number {
+    return Math.max(0, Math.min(1, this.roofO / ROOF_OPACITY));
+  }
+
+  /** The fairy lights as visible as the roof they hang on (gone with it). */
+  private fadeRoofLights(): void {
+    const k = this.roofShown();
+    if (this.lightsMat) {
+      this.lightsMat.opacity = k;
+      this.lightsMat.visible = k > 0.05;
+    }
+    if (this.lightsHalo) {
+      this.lightsHalo.opacity = 0.4 * k;
+      this.lightsHalo.visible = k > 0.05;
+    }
   }
 
   /**
@@ -7008,6 +7051,8 @@ function makeGroundTexture(): CanvasTexture {
 }
 
 export { furnitureFront, furniturePreview, type FrontPicture, type PreviewItem } from "./preview.ts";
+// the pictures above know a plan's own items only when told (the editor's wall view)
+export { setPlanItems };
 
 export function createViewer(host: HTMLElement, options?: ViewerOptions): FloorplanViewer {
   return new FloorplanViewer(host, options);

@@ -43,17 +43,20 @@ boxes in the plan and reappear with all their links after importing them again.
 - `fix` on a part: which dimensions the part **keeps** when scaling – `"w"`, `"d"`, `"h"`
   or several (`"wdh"`). Legs, armrests, tops and handles thus keep their size, the parts
   between them stretch.
-- `parts` (max. 60): `box`, `cyl` or `loft`. All dimensions are **fractions of the item size**: `x`/`z`
+- `parts` (max. 60): `box`, `cyl`, `loft` or `poly`. All dimensions are **fractions of the item size**: `x`/`z`
   centre (−0.5 … 0.5, front is +z), `w`/`d` width/depth (0 … 1), `y` bottom edge and `h` height (0 … 1
   of the height). A cylinder takes the smaller of `w` and `d` as its diameter; with `axis: "x"`
   or `"z"` it lies along that axis. A `loft` is a box with a different top face
-  (`tx`/`tz` centre, `tw`/`td` size) – for sloping surfaces.
+  (`tx`/`tz` centre, `tw`/`td` size) – for sloping surfaces. A `poly` (since 4.0.7) is a closed
+  outline of 3 to 24 points (`pts` as `[x, z]` fractions of the part's box, pushed along `axis` or
+  standing upright) – a plate of any shape instead of layers of boxes.
 - `rot` (degrees) turns a part about its own centre, e.g. for spiral staircases or diagonal struts.
 - `color`: `#rrggbb` or a role of the built-in palette (`body`, `fabric`, `cushion`, `wood`,
   `white`, `metal`, `dark`, `glass`, `plant`, `pot`, `accent`). `top` sets a colour of its own for the
   top face, `edges` draws glowing edges (`true`, `"glow"`, `"faint"`).
 - `symbol` (optional, max. 40): top view made of `rect` (`fill` for filled), `circle` (`r` as a fraction
-  of the smaller side) and `line` (`x1`, `z1`, `x2`, `z2`). Without a symbol the plan draws the parts
+  of the smaller side) and `line` (`x1`, `z1`, `x2`, `z2`; since 4.0.6 `"strong": true` draws it
+  bold like the arrow of the built-in stairs). Without a symbol the plan draws the parts
   from above.
 - `electric`: the item can be linked to a switch and a power sensor.
 - `mount`: `floor` (default), `surface` (on the item below), `wall` (bottom edge at

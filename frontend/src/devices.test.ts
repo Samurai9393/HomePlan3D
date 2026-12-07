@@ -15,7 +15,7 @@ test("a lamp switched by a relay takes colour and brightness from its colour ent
 });
 import { chargerStatus, slatTilt, slatsInverted, coverTiltButtons, isPulseDrive, isRelevant, apOnline, fanSpeed, climateModeGlow, cooktopLevel, onlyColor, fixedGlowColor, colorCapable, appColor, carLocked, areaEntities, otherAreaEntities, roomClimateSensors, roomClimateValue, unassignedEntities, autoPlace, entityName, fridgeDoors, furnitureEntities, groupByDevice, isActive, kindOf, lightGlow, openingEntities, openingOpen, openingState, powerSensorsOf, primaryEntities, roomPanelEntities, windowPosition, confirmEntities, robotRoom, robotRoomAcross, robotRoomSensor, roomKey, vacuumCleaning } from "./devices.ts";
 import type { Floor, Opening, Room } from "./model.ts";
-import { centroid, newFloor, pointInPolygon } from "./model.ts";
+import { centroid, newFloor, outdoorZones, pointInPolygon } from "./model.ts";
 import type { HomeAssistant } from "./types.ts";
 
 /** Opening state without the "sensed" flag (tested on its own below). */
@@ -152,6 +152,25 @@ test("doors and windows get blinds and contacts of their room's area, or the one
   assert.deepEqual(links.get("w2"), { cover: "cover.rollo", contact: "binary_sensor.f2", tilt: null, contact2: null, tilt2: null, position: null, positionInverted: false, tiltAngle: null, tiltMax: null, tiltOffset: null, tiltInvert: false, shut: false, lock: null });
   assert.deepEqual(links.get("w3"), { cover: null, contact: "binary_sensor.tuer", tilt: null, contact2: null, tilt2: null, position: null, positionInverted: false, tiltAngle: null, tiltMax: null, tiltOffset: null, tiltInvert: false, shut: false, lock: null });
   assert.deepEqual(links.get("d"), { cover: null, contact: "binary_sensor.tuer", tilt: null, contact2: null, tilt2: null, position: null, positionInverted: false, tiltAngle: null, tiltMax: null, tiltOffset: null, tiltInvert: false, shut: false, lock: null });
+});
+
+test("a heating valve that reports \"opening\" is no window contact; a window sensor of that class still is (#1339)", () => {
+  const add = (hass: HomeAssistant, id: string, name: string) => {
+    hass.entities![id] = { entity_id: id, area_id: "wohnen" };
+    hass.states[id] = { entity_id: id, state: "on", attributes: { device_class: "opening", friendly_name: name } };
+  };
+  const hass = hassWith();
+  add(hass, "binary_sensor.wohnen_stellantrieb", "Wohnen Stellantrieb");
+  const win = (id: string): Opening => ({ id, room_id: "r", edge: 0, offset: 1, width: 1, type: "window", sill: 0.9, height: 1.3, hinge: "left", leaves: 1, swing: "in", cover: "none", contact: null, contact2: null, tilt: null });
+  const floor: Floor = { ...newFloor("f", "F", 0), rooms: [{ ...room, area_id: "wohnen" }], openings: [win("w")] };
+  assert.equal(openingEntities(hass, [floor]).get("w")?.contact, null);
+  // a real window sensor of the same class is taken, also one in a room named after the heating
+  const both = hassWith();
+  add(both, "binary_sensor.wohnen_stellantrieb", "Wohnen Stellantrieb");
+  add(both, "binary_sensor.heizungsraum_fenster", "Heizungsraum Fenster");
+  assert.equal(openingEntities(both, [floor]).get("w")?.contact, "binary_sensor.heizungsraum_fenster");
+  // chosen by hand, the actuator still works
+  assert.equal(openingEntities(hass, [{ ...floor, openings: [{ ...win("w"), contact: "binary_sensor.wohnen_stellantrieb" }] }]).get("w")?.contact, "binary_sensor.wohnen_stellantrieb");
 });
 
 test("a position sensor drives the blind live, as a percentage or a fraction", () => {
@@ -355,6 +374,22 @@ test("the room panel shows what the plan shows in the room, plus picked entities
   // the rest of the area is offered, not shown
   assert.ok(more.includes("sensor.temp"));
   assert.ok(!more.includes("light.decke"));
+});
+
+test("a garden drawn around the house leaves the house's devices to its rooms (#1332)", () => {
+  const hass = hassWith();
+  const floor: Floor = {
+    ...newFloor("f", "F", 0),
+    rooms: [{ ...room, area_id: "wohnen" }],
+    outdoor: [{ id: "g", type: "lawn", name: "Garten", area_id: "garten", points: [[-20, -20], [30, -20], [30, 30], [-20, 30]] }] as Floor["outdoor"],
+    placements: [
+      { entity_id: "cover.rollo", x: 1, z: 1, y: null, mount: null },
+      { entity_id: "light.decke", x: -10, z: -10, y: null, mount: null },
+    ],
+  };
+  const garden = outdoorZones(floor)[0];
+  assert.deepEqual(roomPanelEntities(hass, floor, garden).shown, ["light.decke"]);
+  assert.deepEqual(roomPanelEntities(hass, floor, floor.rooms[0]).shown, ["cover.rollo"]);
 });
 
 test("window handles with three states, HomematicIP window_state and plain contacts", () => {
@@ -693,6 +728,10 @@ test("the central menu switches a floor's lights and blinds, not its garage door
   assert.deepEqual(favoriteCall("scene.party"), ["scene", "turn_on"]);
   assert.deepEqual(favoriteCall("button.klingel"), ["button", "press"]);
   assert.deepEqual(favoriteCall("switch.bewaesserung"), ["homeassistant", "toggle"]);
+  // a blind linked to its window by hand, in no area of the room: on the blinds page too (#1361)
+  hass.states["cover.iria"] = st("cover.iria", "open", { device_class: "shutter" }) as never;
+  floor.openings = [{ id: "w1", type: "window", room_id: "r", edge: 0, offset: 1, width: 1, height: 1.2, sill: 0.9, cover: "cover.iria" } as never];
+  assert.deepEqual(floorControls(hass, floor).covers.sort(), ["cover.iria", "cover.rollo"]);
 });
 
 test("own buttons call a service or fire the DOM event browser_mod listens for (D143)", async () => {

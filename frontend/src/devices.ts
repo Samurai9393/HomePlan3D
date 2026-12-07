@@ -2,7 +2,7 @@
 // what their state looks like. Pure functions (no Lit, no three.js) so they can be tested directly.
 
 import type { Building, Furniture, EntityRef, FenceGate, Floor, LampMount, Opening, Placement, RoofWindow, Room, Vec2 } from "./model.ts";
-import { centroid, outdoorZones, pointInPolygon } from "./model.ts";
+import { centroid, inZone, outdoorZones, pointInPolygon } from "./model.ts";
 import { isRobotVacuum, packMotion, packScreen } from "./packs.ts";
 import type { HassEntity, HomeAssistant } from "./types.ts";
 
@@ -686,6 +686,21 @@ export function autoPlace(room: Room, entityIds: readonly string[], taken: reado
 const COVER_CLASSES = new Set([undefined, "shutter", "blind", "awning", "shade", "curtain", "window"]);
 const GARAGE_COVERS = new Set(["garage", "gate"]);
 const WINDOW_CONTACTS = new Set(["window", "opening"]);
+/**
+ * An "opening" that is no window: a heating valve or its actuator reports open the same way. Matched to a window by
+ * itself, the window stood open in 3D whenever the room heated, and the window watch warned of heating with a
+ * window open in a house without a single window sensor (#1339). Told by its name; chosen by hand it still works.
+ */
+const NO_WINDOW = /valve|ventil|actuator|aktor|stellantrieb|klep/i;
+const A_WINDOW = /window|fenster|raam|fen[eê]tre|finestra|ventana/i;
+const isWindowContact = (hass: HomeAssistant, id: string): boolean => {
+  const st = hass.states[id];
+  const cls = st?.attributes.device_class as string | undefined;
+  if (!cls || !WINDOW_CONTACTS.has(cls)) return false;
+  if (cls === "window") return true;
+  const name = `${id} ${String(st?.attributes.friendly_name ?? "")}`;
+  return !NO_WINDOW.test(name) || A_WINDOW.test(name);
+};
 
 export interface OpeningEntities {
   cover: string | null;
@@ -766,7 +781,7 @@ export function openingEntities(hass: HomeAssistant, floors: readonly Floor[]): 
       const garages = own.filter((o) => o.type === "garage");
       // one blind for the whole room (e.g. a group) serves every window; a sensor belongs to one window
       const autoCover = pair(windows, covers, true);
-      const autoWindow = pair(windows, ids.filter((id) => kindOf(id) === "binary" && WINDOW_CONTACTS.has(cls(id)!)));
+      const autoWindow = pair(windows, ids.filter((id) => kindOf(id) === "binary" && isWindowContact(hass, id)));
       const autoDoor = pair(doors, ids.filter((id) => kindOf(id) === "binary" && cls(id) === "door"));
       const autoGarageCover = pair(garages, ids.filter((id) => kindOf(id) === "cover" && GARAGE_COVERS.has(cls(id) ?? "")));
       const autoGarageContact = pair(garages, ids.filter((id) => kindOf(id) === "binary" && cls(id) === "garage_door"));
@@ -1053,13 +1068,16 @@ export interface AwningState {
  * Awnings: their cover's position (or that of a separate position sensor), and whether they run. A cover that only
  * reports open/closed and opening/closing moves along in 3D at its set run time.
  */
-export function awningStates(hass: HomeAssistant, floors: readonly Floor[]): Map<string, AwningState> {
+export function awningStates(hass: HomeAssistant, floors: readonly Floor[], links?: ReadonlyMap<string, { entity: string | null }>): Map<string, AwningState> {
   const out = new Map<string, AwningState>();
   for (const floor of floors)
     for (const f of floor.furniture) {
       // a motorised curtain or roll-down screen from a pack follows its cover the same way (#511)
       if (f.type !== "awning" && !packMotion(f.type)) continue;
-      const id = f.entity && f.entity !== "none" ? f.entity : null;
+      // `links`: the cover found by itself when the field is left on "Automatic" – the editor named it, a tap worked
+      // it, but the awning in 3D never moved
+      const picked = f.entity ?? links?.get(f.id)?.entity ?? null;
+      const id = picked && picked !== "none" ? picked : null;
       const st = id ? hass.states[id] : undefined;
       const time = f.awning_time ?? 20;
       if (!st || isUnavailable(st)) {
@@ -1264,6 +1282,19 @@ export function fanSpeed(st: HassEntity | undefined): number {
   return typeof pct === "number" && Number.isFinite(pct) ? Math.max(0, Math.min(1, pct / 100)) : 0.6;
 }
 
+/**
+ * Whether a media player lights the screen of the furniture it is linked to (a TV, a smart display): while it plays,
+ * is paused or buffers, and while it is "on" (many TV integrations, Samsung and LG, never report more than that).
+ * "idle" is dark: a Music Assistant player with nothing queued, a cast target waiting (#1417) - except on a player
+ * that says it is a TV (Android TV, Fire TV report "idle" on their home screen, the picture is on); off, standby,
+ * unavailable and unknown are dark.
+ */
+export function mediaScreenLit(st: HassEntity | undefined): boolean {
+  if (!st) return false;
+  if (st.state === "idle") return st.attributes.device_class === "tv";
+  return ["playing", "paused", "buffering", "on"].includes(st.state);
+}
+
 /** Glow colour of a TV screen for the app that is running (brand colours of common apps). */
 export function appColor(st: HassEntity | undefined): [number, number, number] | null {
   if (!st || st.state === "off" || st.state === "standby" || isUnavailable(st)) return null;
@@ -1283,7 +1314,7 @@ export function appColor(st: HassEntity | undefined): [number, number, number] |
  * panel. `more` are the other entities of the room's area, offered on request.
  */
 export function roomPanelEntities(hass: HomeAssistant, floor: Floor, room: Room, roofWindows: readonly RoofWindow[] = []): { shown: string[]; more: string[] } {
-  const inRoom = (x: number, z: number) => pointInPolygon([x, z], room.points);
+  const inRoom = inZone(floor, room);
   const furniture = furnitureEntities(hass, [floor]);
   const openings = openingEntities(hass, [floor]);
   const shown = [
@@ -1522,6 +1553,8 @@ export function floorControls(hass: HomeAssistant, floor: Floor): { lights: stri
   }
   for (const pl of floor.placements) add(pl.entity_id);
   for (const f of floor.furniture) add(f.entity);
+  // a blind linked to its window by hand (not in the room's area): the phone's blinds page left it out (#1361)
+  for (const o of openingEntities(hass, [floor]).values()) add(o.cover);
   return { lights: [...lights], covers: [...covers] };
 }
 
