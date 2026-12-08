@@ -1,6 +1,6 @@
 # Bundled furniture workshop kits
 
-Status: for review only. No implementation code is written until you approve this plan and confirm the scope.
+Status: implemented on the branch; awaiting review. Every phase below is done, including the kitchen kit.
 
 Branch: `feat/bundled-workshop-kits`, cut from `main` at `84442da5`.
 Note: the unmerged `sync/neonplan-20261206` branch is **not** an ancestor of this branch. Merge order is yours.
@@ -35,9 +35,11 @@ and tests.
 
 ## Design decisions
 
-1. **One bundled module, registered statically.** `frontend/src/workshop/index.ts` imports
-   `registerBuiltin(WORKSHOP_MODULE)` once; `frontend/src/modules.ts` imports that file for its side effect.
-   The workshop never appears in the pack list and is not gated by a feature id.
+1. **One bundled module, registered statically in the editor bundle.** `frontend/src/workshop/index.ts` builds
+   `WORKSHOP_MODULE` and calls `registerBuiltin(...)` once; `frontend/src/components/editor.ts` imports that file
+   for its side effect. Registering from `modules.ts` itself would run before that file's own module state exists
+   (an import cycle), and importing it there would drag the workshop into the 3D bundle. The workshop never appears
+   in the pack list and is not gated by a feature id.
 2. **Built-ins survive pack sync.** `syncModules()` currently deletes every loaded module that is not in the
    installed pack list. It gets a `builtin?: boolean` flag on the loaded entry and skips built-ins when pruning.
    `clearModules()` still clears everything (tests).
@@ -56,7 +58,7 @@ Files:
 
 - `frontend/src/modules.ts`
   - add `builtin` to `Loaded`, `registerBuiltin(module, release = 1)`, and keep built-ins in `syncModules`.
-  - `import "./workshop/index.ts";` at the end (type-only import back from the workshop module avoids a cycle).
+- `frontend/src/components/editor.ts` — `import "../workshop/index.ts";` so the module registers with the editor.
 - `frontend/src/workshop/index.ts` — creates the module object, merges kit pages/library entries, registers it.
 - `frontend/src/workshop/state.ts` — typed read/write helpers for `settings.mods` and `settings.items` with
   safe defaults and id allocation (`stair-1`, `stair-2`, … ≤ 80).
@@ -72,11 +74,13 @@ Files:
 - `frontend/src/workshop/stair-page.ts` — the `ModulePage`: `preview` = generated item; fields:
   - shape (`straight` / `L with landing` / `L with winders` / `U with landing` / `U with winders` /
     `space-saving` / `spiral`),
-  - floor-to-floor height (default 2.80 m), width (0.90 m), number of steps, tread depth, going,
-  - handrail on/off, closed or open risers, turning direction (left/right).
+  - floor-to-floor height (default 2.80 m), flight width (0.90 m), number of steps, going of one step,
+  - turning direction (left/right, only for shapes that turn) and handrail on/off,
+  - a line with the footprint and the rise per step.
   - every `set()` writes the parameters, regenerates `settings.items`, then calls `host.refresh()`.
 - `frontend/src/workshop/stair-library.ts` — one `libraryEntries` entry in kind `stairs`, `picture` =
-  `pack:plan:<id>`, note "Workshop", `onTap` drops a copy at `host.pickSpot()` and calls `host.select(newId)`.
+  `pack:plan:<id>`, note "Workshop", `revision` from the stair's measures (new picture when one changes), `onTap`
+  drops a copy at `host.pickSpot()` and calls `host.select(newId)`.
 
 Geometry notes (must stay inside the schema):
 
@@ -95,28 +99,30 @@ Acceptance for the kit:
 - regenerating the same parameters yields byte-identical JSON,
 - editing parameters moves every placed copy (covered by a test on the plan item reference).
 
-## Phase C — kitchen kit (separate commit, can be dropped)
+## Phase C — kitchen kit (in the same branch, as agreed)
 
 Files:
 
-- `frontend/src/workshop/kitchen.ts` — unit model (type, width, front, colour, handle), ~30 unit types in the
-  usual widths, `buildKitchen(params): PackItem`.
-- `frontend/src/workshop/kitchen-page.ts` — page with a `custom` field that mounts an SVG/CSS **front elevation**
-  (plain DOM, host CSS classes) to tap/insert/duplicate/delete units, plus width/depth/height/colour fields.
-- `frontend/src/workshop/kitchen-library.ts` — entry in kind `kitchen`, `group` set so the whole kitchen selects,
-  moves and turns as one block; wall units generated as separate items hung at `wall_y` if needed.
+- `frontend/src/workshop/kitchen.ts` — unit model (kind, width), layouts line/L/U, 8 unit kinds, `buildKitchen`,
+  `buildIsland`, `kitchenSize`, `islandSize`.
+- `frontend/src/workshop/kitchen-page.ts` — page with a `custom` field that mounts a CSS **front elevation**
+  (plain DOM) to tap a unit into its next kind and make it narrower or wider, plus layout, side run, depth,
+  height, front colour and island fields.
+- `frontend/src/workshop/kitchen-library.ts` — entry in kind `kitchen`; a tap drops the run and, with the island
+  switched on, the island behind it, in one `group` so the whole kitchen selects, moves and turns as one block.
 
-Scope guard: if this phase grows beyond the stair kit in effort, it is split into its own branch.
+The kitchen's run is one item; the island is a second one, so either can be placed alone later.
 
 ## Tests
 
 - `frontend/src/workshop/stair.test.ts` — geometry and determinism (the acceptance list above).
 - `frontend/src/workshop/stair-page.test.ts` — field callbacks update `settings.mods` + `settings.items`;
   `refresh()` is called; library `onTap` appends exactly one furniture item and selects it.
-- `frontend/src/workshop/kitchen.test.ts` — unit layout, widths, group id, front elevation hit-testing helpers.
+- `frontend/src/workshop/kitchen.test.ts` — every layout and unit count stays inside the schema and the item's
+  size, determinism, width/kind rules, the island's size.
 - `frontend/src/modules.test.ts` — built-in registration/pruning.
-- `tests/test_schema.py` — a real generated item (checked in as a JSON fixture produced by the TS test) passes
-  `_plan_items`, including `holes` and 400-part cap.
+- `tests/test_schema.py` — the default stair, checked in as `tests/fixtures/workshop-stair.json` (kept in step by a
+  TS test), passes `_plan_items` with its `holes` and parts.
 - Guard test still green: no `private/`, no tracked bundles hand-edited, English-only.
 
 ## Validation (CI order)
@@ -145,8 +151,7 @@ Python: `ruff check custom_components tests` → `ruff format --check` → `pyte
 - Any shop, Supporter Pass, trial, signing or licence code.
 - Additional module kinds beyond stairs and kitchen.
 
-## Open questions
+## Open questions (answered)
 
-1. Scope: stair kit first (Phase A+B) and kitchen kit only after review, or both in this branch?
-2. Should the workshop be an extra id in `open-source-config.json` (enabled), or an always-on built-in with no
-   feature id at all? Recommendation: always-on, no id — it is not a gated add-on.
+1. Scope: both kits in this branch (your answer; the kitchen is Phase C above).
+2. The workshop is an always-on built-in with no feature id — it is not a gated add-on.

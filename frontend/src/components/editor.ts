@@ -67,6 +67,8 @@ import { edgeReach, freeOpeningTurned, generateWalls, locateOpening, openingHost
 import { formatNumber, translate, type I18nKey } from "../i18n.ts";
 import { iconPath } from "../icons.ts";
 import { moduleAreaFields, moduleFurnitureFields, moduleHelp, moduleLibraryEntries, modulePages, moduleRoomFields, modulePipeRules, moduleSettings, moduleWaits, syncModules, type ModuleField, type ModuleHost, type ModulePage, type PipeRules } from "../modules.ts";
+// the bundled workshop ships with the editor (its module registers itself; the 3D bundle never loads it)
+import "../workshop/index.ts";
 import { pipePlanner } from "../pipe-planner.ts";
 import { furnitureEntityFilter, isCameraModel, linkCameraModel } from "../furniture-links.ts";
 import {
@@ -13634,11 +13636,11 @@ export class Fp3dEditor extends LitElement {
     const extra = hasFeature("fridge_smart") || hasFeature("household") ? ["fridge_smart"] : [];
     // a module's entries come first in their section; a tap on one runs the module
     const mods = this.hass ? moduleLibraryEntries(this.editorHost()) : [];
-    const key = `${lang}|${libPacksVersion()}|${this.packs?.length ?? 0}|${extra.length}|${mods.map((m) => m.label + m.picture)}`;
+    const key = `${lang}|${libPacksVersion()}|${this.packs?.length ?? 0}|${extra.length}|${mods.map((m) => m.label + m.picture + (m.revision ?? ""))}`;
     if (this.libIndex?.key === key) return this.libIndex.entries;
     const own = mods.map((m): LibraryEntry => {
       // (the picture in the key: a piece built in a module's workshop gets a new picture with every change)
-      const type = `module:${m.kind}:${m.label}:${m.picture}`;
+      const type = `module:${m.kind}:${m.label}:${m.picture}:${m.revision ?? ""}`;
       return { type, key: type, label: m.label, search: `${m.label} ${m.note ?? ""} ${this.t(`lib_kind_${m.kind}` as I18nKey)}`, kind: m.kind as LibraryEntry["kind"], rooms: [], electric: false, light: false, outdoor: false, size: furnitureSize(m.picture), pack: null, packLabel: m.note ?? null, packRelease: 0, family: null, variant: null, pic: m.picture, run: m.onTap };
     });
     const entries = own.concat(buildIndex({

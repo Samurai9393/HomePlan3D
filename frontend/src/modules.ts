@@ -248,6 +248,8 @@ export interface ModuleLibraryEntry {
   picture: string;
   /** What the card says under the label (who offers it). */
   note?: string;
+  /** What the card's picture depends on; a new value makes the host draw the picture again (never shown). */
+  revision?: string;
   onTap(): void;
 }
 
@@ -618,6 +620,8 @@ interface Loaded {
   id: string;
   release: number;
   module: NeonModule;
+  /** Shipped with the app, not installed from a pack: a pack sync never drops it. */
+  builtin?: boolean;
 }
 
 const loaded = new Map<string, Loaded>();
@@ -668,7 +672,7 @@ async function load(hass: HomeAssistant, pack: ModulePack): Promise<Loaded | nul
 export async function syncModules(hass: HomeAssistant, packs: readonly ModulePack[]): Promise<void> {
   // only code an admin has read and approved runs (HACS review): a module waiting for approval is not loaded
   const wanted = new Map(packs.filter((p) => p.module && p.module.api === MODULE_API && p.module.approved === true).map((p) => [p.id, p]));
-  for (const id of [...loaded.keys()]) if (!wanted.has(id)) loaded.delete(id);
+  for (const [id, m] of loaded) if (!m.builtin && !wanted.has(id)) loaded.delete(id);
   await Promise.all(
     [...wanted.values()].map((p) => {
       const have = loaded.get(p.id);
@@ -817,6 +821,14 @@ function collect<T>(pick: (m: NeonModule) => T[] | undefined | null): T[] {
 /** For tests: register a module without loading code. */
 export function registerModule(module: NeonModule, release = 1): void {
   loaded.set(module.id, { id: module.id, release, module });
+}
+
+/**
+ * Registers a module that ships with the app (the workshop): no pack installs it, so `syncModules` leaves it in
+ * place. Register it once, where the code that needs it is loaded (the workshop only loads with the editor).
+ */
+export function registerBuiltin(module: NeonModule, release = 1): void {
+  loaded.set(module.id, { id: module.id, release, module, builtin: true });
 }
 
 export function clearModules(): void {
