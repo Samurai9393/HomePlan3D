@@ -1,5 +1,8 @@
 """Start views of the house, a floor and a room (#206, #282)."""
 
+import json
+from pathlib import Path
+
 import pytest
 import voluptuous as vol
 
@@ -538,6 +541,23 @@ def test_plan_items_have_limits_of_their_own() -> None:
     refused({"s1": {**_plan_item(), "parts": [{**_plan_item()["parts"][0], "x": 0.6}]}})
     refused({"s1": "stairs"})
     refused(["s1"])
+
+
+WORKSHOP_STAIR = Path(__file__).parent / "fixtures" / "workshop-stair.json"
+
+
+def test_the_bundled_workshop_stair_is_a_valid_plan_item() -> None:
+    """The stair the bundled workshop builds (a TS test keeps the fixture in step) passes the plan's own schema."""
+    item = json.loads(WORKSHOP_STAIR.read_text(encoding="utf-8"))
+    base = {"wall_exterior": 0.24, "wall_interior": 0.12, "grid": 0.05}
+    saved = SETTINGS_SCHEMA({**base, "items": {"stair": item}})["items"]["stair"]
+    assert saved["fixed_size"] is True
+    assert saved["hole"] is True
+    assert saved["size"] == [0.9, 4.16, 2.8]
+    assert 1 <= len(saved["parts"]) <= 400
+    assert all(part["shape"] in {"box", "cyl", "loft", "poly"} for part in saved["parts"])
+    assert saved["holes"]
+    assert saved["symbol"][0]["strong"] is True
 
 
 def test_real_packs_keep_their_limits() -> None:

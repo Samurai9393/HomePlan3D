@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clearModules, loadedModules, MODULE_API, moduleFurnitureFields, moduleLibraryEntries, moduleMenuSheets, modulePages, moduleRoomFields, moduleRoomSheets, moduleSettings, modulesWithSettings, moduleVoice, moduleWaits, registerModule, syncModules, type ModuleHost } from "./modules.ts";
+import { clearModules, loadedModules, MODULE_API, moduleFurnitureFields, moduleLibraryEntries, moduleMenuSheets, modulePages, moduleRoomFields, moduleRoomSheets, moduleSettings, modulesWithSettings, moduleVoice, moduleWaits, registerBuiltin, registerModule, syncModules, type ModuleHost } from "./modules.ts";
 
 const host = {
   api: MODULE_API,
@@ -117,4 +117,16 @@ test("modules add pages of their own to the settings, with an item to show in 3D
   assert.deepEqual(pages.map((p) => [p.id, p.title, p.fields[0].kind, p.preview?.id]), [["test.workshop/main", "Werkstatt", "input", "stair-1"]]);
   clearModules();
   assert.deepEqual(modulePages({} as ModuleHost), []);
+});
+
+test("a module that ships with the app survives a pack sync; an installed one without its pack goes", async () => {
+  clearModules();
+  registerBuiltin({ api: MODULE_API, id: "test.builtin" });
+  registerModule({ api: MODULE_API, id: "test.pack" });
+  await syncModules({ callWS: async () => Promise.reject(new Error("not_approved")) } as never, []);
+  assert.deepEqual(loadedModules().map((m) => m.id), ["test.builtin"]);
+  // a pack sync with other packs leaves it in place too
+  await syncModules({ callWS: async () => Promise.reject(new Error("not_approved")) } as never, [{ id: "a", module: { api: MODULE_API, kind: "stage", approved: false } }]);
+  assert.deepEqual(loadedModules().map((m) => m.id), ["test.builtin"]);
+  clearModules();
 });
